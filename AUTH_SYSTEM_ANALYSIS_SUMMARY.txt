@@ -1,0 +1,94 @@
+# Authentication & User Management System - Complete Analysis
+
+**Project**: claude-web-chat
+**Analyzed**: 2026-03-31
+
+## Files Analyzed
+
+1. **server/config.js** - Global config, user loading, TOTP settings
+2. **server/auth.js** - Re-export entry point for auth modules
+3. **server/auth/login.js** - Login steps 1-2, email verification
+4. **server/auth/token.js** - JWT verification and logout
+5. **server/auth/register.js** - User registration and agent verification
+6. **server/auth/totp-auth.js** - TOTP setup and verification
+7. **server/auth/utils.js** - Password hashing, verification codes
+8. **server/auth/session-store.js** - In-memory session storage
+9. **server/db/connection.js** - SQLite schema and migrations
+10. **server/db/user-db.js** - User CRUD operations
+11. **server/db/invitation-db.js** - Invitation code management
+12. **server/ws-utils.js** - Access control and message forwarding
+13. **server/ws-agent.js** - Agent WebSocket connection handler
+14. **server/ws-client.js** - Web client WebSocket connection handler
+15. **server/api.js** - REST API setup and middleware
+16. **server/routes/admin-routes.js** - Admin dashboard endpoints
+17. **server/create-user.js** - CLI tool for user creation
+
+## Key Findings
+
+### User Database Schema
+- Users table: id, username, password_hash, email, agent_secret, role, totp_secret, totp_enabled
+- Sessions table: id, user_id, agent_id, title, created_at, updated_at, is_active
+- Invitations table: id (12-char hex), created_by, used_by, expires_at, role
+- User stats table: user_id, message_count, session_count, request_count, bytes_sent/received
+
+### Authentication Methods
+1. Username/password (bcrypt hash, cost 10)
+2. Email verification (6-digit code, 5-min expiration)
+3. TOTP (RFC 6238, +-1 time step)
+4. JWT tokens (24-hour expiration)
+5. Agent secrets (32-byte hex per user)
+
+### Roles (3 types)
+- admin: Full access, admin APIs, workbench, agent management
+- pro: Workbench access, agent management, no admin APIs
+- user: Login only, no workbench
+
+### Agent Ownership
+- Per-user agent: agent_secret stored in users table, ownerId = user_id
+- Global agent: uses CONFIG.agentSecret fallback, ownerId = null (admin only)
+- Dev mode: SKIP_AUTH=true, no filtering
+
+### Access Control Points
+1. Agent list filtering: verifyAgentOwnership()
+2. Conversation access: verifyConversationOwnership()
+3. Workbench operations: role check (admin/pro only)
+4. Message forwarding: ownerId matching
+5. Admin APIs: requireAdmin middleware
+
+### Configuration
+- JWT_SECRET (required, must change from default)
+- AGENT_SECRET (required, must change from default)
+- SKIP_AUTH (development mode only)
+- TOTP_ENABLED (default true)
+- SMTP settings (for email verification)
+
+### Security Features
+- Rate limiting: 10 login attempts per 15-min window per IP
+- Password timing attack mitigation
+- Session revocation via revokedTokens Set
+- Encryption of WebSocket messages in production
+- Invitation codes (12-char hex, 48-bit entropy)
+- TOTP window (+-1 step for clock skew)
+- Email verification (SMTP only)
+
+### Session Storage
+In-memory maps (cleaned every 60 seconds):
+- pendingVerifications (email codes, 5-min expiration)
+- pendingTotpVerifications (TOTP codes, temp tokens)
+- pendingTotpSetup (TOTP setup, 15-min expiration)
+- activeSessions (JWT tokens with sessionKey)
+- revokedTokens (invalidated tokens)
+
+### User Creation
+1. CLI tool: node server/create-user.js username password email [role]
+2. Registration endpoint: POST /api/auth/register (requires invitation)
+3. Config migration: AUTH_USERS env var or users.json file
+
+### Database Migrations
+Auto-applied on startup, idempotent:
+- ALTER TABLE sessions ADD COLUMN user_id
+- ALTER TABLE users ADD COLUMN totp_secret, totp_enabled, password_hash, email, agent_secret, role
+
+## Complete file contents provided in this session
+
+See detailed analysis above. All key authentication and user management files have been completely read and analyzed.

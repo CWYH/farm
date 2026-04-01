@@ -1,0 +1,252 @@
+export default {
+  name: 'ChatHeader',
+  emits: ['toggle-sidebar'],
+  template: `
+    <header class="chat-header">
+      <!-- Mobile sidebar toggle (Chat mode) — hidden on desktop -->
+      <button class="header-sidebar-toggle"
+              @click="$emit('toggle-sidebar')">
+        <svg viewBox="0 0 24 24" width="16" height="16">
+          <path fill="currentColor" d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/>
+        </svg>
+      </button>
+      <div class="chat-title-group">
+        <div class="chat-title">{{ headerTitle }}</div>
+        <div v-if="folderPath" class="chat-title-path">{{ folderPath }}</div>
+      </div>
+      <!-- Compact / Clear Status Banner -->
+      <div v-if="showStatusBanner" class="compact-status-banner" :class="statusBannerClass">
+        <span v-if="statusBannerSpinner" class="compact-spinner"></span>
+        <svg v-else class="compact-icon" viewBox="0 0 24 24" width="16" height="16">
+          <path fill="currentColor" d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
+        </svg>
+        <span class="compact-message">{{ statusBannerMessage }}</span>
+      </div>
+      <div class="header-right" v-if="store.currentConversation">
+        <span class="context-usage-hint" v-if="contextUsage" :class="contextColorClass" :title="contextLabel">
+          {{ contextUsage.percentage }}%
+        </span>
+        <!-- MCP Config Button -->
+        <div class="mcp-config-wrapper" v-if="store.currentMcpServers.length > 0">
+          <button ref="mcpBtnRef" class="header-action-btn" :class="{ active: store.mcpPanelOpen }" @click="toggleMcpPanel" :title="$t('chatHeader.mcpConfig')">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
+            </svg>
+            <span class="mcp-count-badge" v-if="mcpEnabledCount > 0">{{ mcpEnabledCount }}</span>
+          </button>
+        </div>
+        <!-- MCP Dropdown Panel — Teleported to body to escape transform containing block -->
+        <Teleport to="body">
+          <div class="mcp-dropdown" v-if="store.mcpPanelOpen" :style="mcpDropdownStyle" @click.stop>
+            <div class="mcp-dropdown-header">
+              <span class="mcp-dropdown-title">MCP Servers</span>
+              <button class="mcp-dropdown-close" @click="store.mcpPanelOpen = false">
+                <svg viewBox="0 0 24 24" width="14" height="14"><path fill="currentColor" d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+              </button>
+            </div>
+            <div class="mcp-dropdown-body">
+              <div class="mcp-server-item" v-for="server in store.currentMcpServers" :key="server.name">
+                <span class="mcp-server-name">{{ server.name }}</span>
+                <span class="mcp-server-badge" :class="server.source === 'Built-in' ? 'mcp-badge-builtin' : 'mcp-badge-mcp'">{{ server.source }}</span>
+                <button
+                  class="mcp-toggle"
+                  :class="{ active: server.enabled }"
+                  @click="toggleMcpServer(server.name, !server.enabled)"
+                  role="switch"
+                  :aria-checked="server.enabled"
+                >
+                  <span class="mcp-toggle-knob"></span>
+                </button>
+              </div>
+            </div>
+            <div class="mcp-dropdown-footer" v-if="currentConvNeedRestart">
+              <span class="mcp-restart-hint">{{ $t('chatHeader.mcpNeedRestart') }}</span>
+            </div>
+          </div>
+        </Teleport>
+        <button class="header-action-btn" :class="{ 'btn-loading': store.refreshingSession }" @click="refreshSession" :disabled="!canRefresh || store.refreshingSession" :title="$t('chatHeader.refresh')" v-if="canRefresh">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+          </svg>
+        </button>
+        <button class="header-action-btn" :class="{ 'btn-loading': isCompacting }" @click="compactContext" :disabled="isCompacting" :title="$t('chatHeader.compact')">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="8 4 12 8 16 4"/><line x1="4" y1="12" x2="20" y2="12"/><polyline points="8 20 12 16 16 20"/>
+          </svg>
+        </button>
+        <button class="header-action-btn" :class="{ 'btn-loading': isClearing }" @click="clearMessages" :disabled="isClearing" :title="$t('chatHeader.clear')">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+  `,
+  setup() {
+    const store = Pinia.useChatStore();
+    const t = Vue.inject('t');
+
+    const headerTitle = Vue.computed(() => {
+      if (!store.currentConversation) {
+        return 'farmOnline';
+      }
+
+      const title = store.getConversationTitle(store.currentConversation);
+      if (title) {
+        return title;
+      }
+
+      if (store.currentWorkDir) {
+        const parts = store.currentWorkDir.split(/[/\\]/);
+        return parts[parts.length - 1] || parts[parts.length - 2] || store.currentWorkDir;
+      }
+
+      return t('chatHeader.newConv');
+    });
+
+    // Unified status banner: shows compact or clear status
+    const showStatusBanner = Vue.computed(() => {
+      if (store.clearStatus?.conversationId === store.currentConversation) return true;
+      if (!store.compactStatus) return false;
+      return store.compactStatus.conversationId === store.currentConversation;
+    });
+
+    const statusBannerClass = Vue.computed(() => {
+      // Clear status takes priority when active
+      if (store.clearStatus?.conversationId === store.currentConversation) {
+        return store.clearStatus.status === 'clearing' ? 'compacting' : 'completed';
+      }
+      if (!store.compactStatus) return '';
+      return store.compactStatus.status === 'compacting' ? 'compacting' : 'completed';
+    });
+
+    const statusBannerSpinner = Vue.computed(() => {
+      if (store.clearStatus?.conversationId === store.currentConversation) {
+        return store.clearStatus.status === 'clearing';
+      }
+      return store.compactStatus?.status === 'compacting';
+    });
+
+    const statusBannerMessage = Vue.computed(() => {
+      if (store.clearStatus?.conversationId === store.currentConversation) {
+        if (store.clearStatus.status === 'clearing') {
+          return t('chatHeader.clearing');
+        }
+        return t('chatHeader.clearDone');
+      }
+      if (!store.compactStatus) return '';
+      if (store.compactStatus.status === 'compacting') {
+        return store.compactStatus.message || t('chatHeader.compacting');
+      }
+      return store.compactStatus.message || t('chatHeader.compactDone');
+    });
+
+    const folderPath = Vue.computed(() => {
+      if (!store.currentConversation || !store.currentWorkDir) return '';
+      return store.currentWorkDir;
+    });
+
+    const contextUsage = Vue.computed(() => {
+      if (!store.contextUsage) return null;
+      if (store.contextUsage.conversationId !== store.currentConversation) return null;
+      return store.contextUsage;
+    });
+    const contextColorClass = Vue.computed(() => {
+      const pct = contextUsage.value?.percentage || 0;
+      if (pct >= 80) return 'context-danger';
+      if (pct >= 50) return 'context-warn';
+      return 'context-ok';
+    });
+    const contextLabel = Vue.computed(() => {
+      if (!contextUsage.value) return '';
+      const used = (contextUsage.value.inputTokens / 1000).toFixed(0);
+      const total = (contextUsage.value.maxTokens / 1000).toFixed(0);
+      return `Context: ${used}k / ${total}k`;
+    });
+
+    const isCompacting = Vue.computed(() => {
+      return store.compactStatus?.status === 'compacting'
+        && store.compactStatus?.conversationId === store.currentConversation;
+    });
+
+    const isClearing = Vue.computed(() => {
+      return store.clearStatus?.status === 'clearing'
+        && store.clearStatus?.conversationId === store.currentConversation;
+    });
+
+    const canRefresh = Vue.computed(() => {
+      if (!store.currentConversation) return false;
+      return !store.processingConversations[store.currentConversation]
+        && !store.refreshingSession;
+    });
+
+    const refreshSession = () => {
+      if (store.refreshingSession || !store.currentConversation) return;
+      store.refreshingSession = true;
+      store.messages = [];
+      store.sendWsMessage({
+        type: 'sync_messages',
+        conversationId: store.currentConversation,
+        turns: 5
+      });
+    };
+
+    const compactContext = () => {
+      if (isCompacting.value) return;
+      store.sendMessage('/compact');
+    };
+
+    const clearMessages = () => {
+      if (isClearing.value) return;
+      if (!confirm(t('chatHeader.confirmClear'))) return;
+      store.clearStatus = {
+        conversationId: store.currentConversation,
+        status: 'clearing'
+      };
+      store.sendMessage('/clear');
+    };
+
+    // MCP panel
+    const mcpBtnRef = Vue.ref(null);
+
+    const mcpDropdownStyle = Vue.computed(() => {
+      if (!store.mcpPanelOpen || !mcpBtnRef.value) return null;
+      const rect = mcpBtnRef.value.getBoundingClientRect();
+      const style = { top: `${rect.bottom + 6}px`, right: `${window.innerWidth - rect.right}px` };
+      return style;
+    });
+
+    const mcpEnabledCount = Vue.computed(() => {
+      return store.currentMcpServers.filter(s => s.enabled).length;
+    });
+
+    const currentConvNeedRestart = Vue.computed(() => {
+      const conv = store.conversations.find(c => c.id === store.currentConversation);
+      return !!conv?.needRestart;
+    });
+
+    const toggleMcpPanel = () => {
+      store.mcpPanelOpen = !store.mcpPanelOpen;
+    };
+
+    const toggleMcpServer = (serverName, enabled) => {
+      store.toggleConversationMcp(serverName, enabled);
+    };
+
+    // Close MCP panel on click outside (dropdown is teleported to body)
+    const closeMcpOnOutsideClick = (e) => {
+      if (store.mcpPanelOpen && !e.target.closest('.mcp-dropdown') && !e.target.closest('.mcp-config-wrapper')) {
+        store.mcpPanelOpen = false;
+      }
+    };
+
+    Vue.onMounted(() => {
+      document.addEventListener('click', closeMcpOnOutsideClick);
+    });
+    Vue.onUnmounted(() => {
+      document.removeEventListener('click', closeMcpOnOutsideClick);
+    });
+
+    return { store, headerTitle, folderPath, showStatusBanner, statusBannerClass, statusBannerSpinner, statusBannerMessage, contextUsage, contextColorClass, contextLabel, isCompacting, isClearing, canRefresh, refreshSession, compactContext, clearMessages, mcpBtnRef, mcpDropdownStyle, mcpEnabledCount, currentConvNeedRestart, toggleMcpPanel, toggleMcpServer };
+  }
+};
